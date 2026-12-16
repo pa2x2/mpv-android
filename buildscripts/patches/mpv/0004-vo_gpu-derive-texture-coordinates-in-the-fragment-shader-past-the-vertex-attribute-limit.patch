@@ -1,0 +1,95 @@
+vo_gpu: derive texture coordinates in the fragment shader past the vertex attribute limit
+
+render_pass_quad() gives every texture a pass binds a texcoordN vertex
+attribute of its own, beside the position. GL and GLES promise only 16 vertex
+attributes, so a pass that binds 16 textures, such as the convolution passes of
+Anime4K's Restore_CNN_UL, fails to link ("insufficient contiguous locations
+available for vertex shader input") and the picture is lost.
+
+When a pass binds more textures than there are attributes left, the quad
+carries a single coordinate across the output instead, and each texcoordN is
+derived from it in the fragment shader by the same affine map the vertices
+would have used, as compute passes already do with texmapN. Passes within the
+limit keep the vertex attributes.
+
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -1299,12 +1299,55 @@ static void dispatch_compute(struct gl_video *p, int w, int h,
+     cleanup_binds(p);
+ }
+ 
++// GL and GLES promise no more than 16 vertex attributes, and one is the position.
++#define MAX_QUAD_ATTRIBS 16
++
++// For passes that bind more textures than there are vertex attributes left, the
++// quad passes one coordinate across the output and each texcoordN is derived
++// from it in the fragment shader, by the same affine map the vertices would use.
++static void pass_texcoords_from_quad(struct gl_video *p)
++{
++    for (int n = 0; n < p->num_pass_imgs; n++) {
++        struct image *s = &p->pass_imgs[n];
++        if (!s->tex)
++            continue;
++        bool rect = s->tex->params.non_normalized;
++        float w = rect ? 1 : s->tex->params.w;
++        float h = rect ? 1 : s->tex->params.h;
++        struct gl_transform tr = s->transform;
++        struct gl_transform c = {
++            .m = {{tr.m[0][0] * s->w / w, tr.m[0][1] * s->h / w},
++                  {tr.m[1][0] * s->w / h, tr.m[1][1] * s->h / h}},
++            .t = {tr.t[0] / w, tr.t[1] / h},
++        };
++        gl_sc_uniform_mat2(p->sc, mp_tprintf(32, "texcoord_rot%d", n), true,
++                           (float *)c.m);
++        gl_sc_uniform_vec2(p->sc, mp_tprintf(32, "texcoord_off%d", n), c.t);
++        PRELUDE("#define texcoord%d (texcoord_rot%d * quadcoord + texcoord_off%d)\n",
++                n, n, n);
++    }
++}
++
+ static struct mp_pass_perf render_pass_quad(struct gl_video *p,
+                                             const struct ra_fbo *fbo, bool discard,
+                                             const struct mp_rect *dst)
+ {
++    bool quad_coords = 1 + p->num_pass_imgs > MAX_QUAD_ATTRIBS;
++    struct ra_renderpass_input quad_vao[2] = {
++        p->vao[0],
++        {
++            .name = "quadcoord",
++            .type = RA_VARTYPE_FLOAT,
++            .dim_v = 2,
++            .dim_m = 1,
++            .offset = sizeof(struct vertex_pt),
++        },
++    };
++    if (quad_coords)
++        pass_texcoords_from_quad(p);
++
+     // The first element is reserved for `vec2 position`
+-    int num_vertex_attribs = 1 + p->num_pass_imgs;
++    int num_vertex_attribs = quad_coords ? 2 : 1 + p->num_pass_imgs;
+     size_t vertex_stride = num_vertex_attribs * sizeof(struct vertex_pt);
+ 
+     // Expand the VAO if necessary
+@@ -1335,6 +1378,11 @@ static struct mp_pass_perf render_pass_quad(struct gl_video *p,
+         // vec2 position in idx 0
+         vs[0].x = x[n / 2];
+         vs[0].y = y[n % 2];
++        if (quad_coords) {
++            vs[1].x = n / 2;
++            vs[1].y = n % 2;
++            continue;
++        }
+         for (int i = 0; i < p->num_pass_imgs; i++) {
+             struct image *s = &p->pass_imgs[i];
+             if (!s->tex)
+@@ -1358,7 +1406,8 @@ static struct mp_pass_perf render_pass_quad(struct gl_video *p,
+             &p->tmp_vertex[num_vertex_attribs * 1],
+             vertex_stride);
+ 
+-    return gl_sc_dispatch_draw(p->sc, fbo->tex, discard, p->vao, num_vertex_attribs,
++    return gl_sc_dispatch_draw(p->sc, fbo->tex, discard,
++                               quad_coords ? quad_vao : p->vao, num_vertex_attribs,
+                                vertex_stride, p->tmp_vertex, num_vertices);
+ }
+ 

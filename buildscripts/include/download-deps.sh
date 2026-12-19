@@ -66,6 +66,7 @@ fetch_git () {
 		fi
 		[ $# -gt 0 ] && git -C "$dir" submodule update --init --depth 1 -- "$@"
 		tar -cf - --exclude=.git --exclude='_build*' -C deps "${dir#deps/}" | gzip -n >"$archive"
+		apply_patches "${dir#deps/}" || { rm -rf "$dir"; exit 1; }
 	fi
 	echo "$(sha256 "$archive")  ${archive#sources/}" >>sources/SHA256SUMS
 }

@@ -66,6 +66,7 @@ fetch_git () {
 		fi
 		[ $# -gt 0 ] && git -C "$dir" submodule update --init --depth 1 -- "$@"
 		tar -cf - --exclude=.git --exclude='_build*' -C deps "${dir#deps/}" | gzip -n >"$archive"
+		apply_patches "${dir#deps/}" || { rm -rf "$dir"; exit 1; }
 	fi
 	echo "$(sha256 "$archive")  ${archive#sources/}" >>sources/SHA256SUMS
 }
@@ -94,4 +95,4 @@ fetch libass https://github.com/libass/libass/releases/download/$v_libass/libass
 fetch_git libplacebo https://github.com/haasn/libplacebo v$v_libplacebo $commit_libplacebo \
 	3rdparty/{glad,jinja,markupsafe,fast_float,Vulkan-Headers}
 
-fetch mpv https://github.com/mpv-player/mpv/archive/refs/tags/v$v_mpv.tar.gz $sha_mpv mpv-$v_mpv.tar.gz
+fetch mpv https://github.com/mpv-player/mpv/archive/$v_mpv.tar.gz $sha_mpv mpv-$v_mpv.tar.gz

@@ -1,0 +1,32 @@
+shaders/icc: load nothing quietly without LittleCMS
+
+With LittleCMS, pl_icc_update() and pl_icc_open() given no profile, or one
+without data, have nothing to load and return without a word. Built without
+LittleCMS they report "libplacebo compiled without LittleCMS 2 support!" as an
+error instead. vo_gpu_next unloads the profile with an empty one whenever its
+options change and updates with none for every target, so every player that
+never uses ICC profiles logs the error.
+
+Report it only for a profile that has data to load.
+
+--- a/src/shaders/icc.c
++++ b/src/shaders/icc.c
+@@ -809,7 +809,8 @@
+ pl_icc_object pl_icc_open(pl_log log, const struct pl_icc_profile *profile,
+                           const struct pl_icc_params *pparams)
+ {
+-    pl_err(log, "libplacebo compiled without LittleCMS 2 support!");
++    if (profile->len)
++        pl_err(log, "libplacebo compiled without LittleCMS 2 support!");
+     return NULL;
+ }
+ 
+@@ -818,7 +819,7 @@
+                    const struct pl_icc_params *params)
+ {
+     static bool warned;
+-    if (!warned) {
++    if (profile && profile->len && !warned) {
+         pl_err(log, "libplacebo compiled without LittleCMS 2 support!");
+         warned = true;
+     }

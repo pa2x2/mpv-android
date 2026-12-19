@@ -1,0 +1,99 @@
+dispatch: derive vertex attributes in the fragment shader past the attribute limit
+
+sh_bind() gives every texture a shader samples a tex_coord vertex attribute of
+its own, which the vertex shader passes on as a varying, beside the position.
+GL, GLES and Vulkan promise only 16 vertex attributes, and GLES 3.0 only 15
+varyings, so a pass that binds 16 textures, such as the convolution passes of
+Anime4K's Restore_CNN_UL, fails to link and the picture is lost.
+
+When a fragment pass has more attributes than that, the quad carries a single
+coordinate across it instead, and each attribute is interpolated from its four
+corner values in the fragment shader, as compute passes already do. Passes
+within the limit keep the vertex attributes.
+
+--- a/src/dispatch.c
++++ b/src/dispatch.c
+@@ -1037,22 +1037,9 @@
+     };
+ }
+ 
+-static void compute_vertex_attribs(pl_dispatch dp, pl_shader sh,
+-                                   int width, int height, ident_t *out_scale)
++static void interpolate_vertex_attribs(pl_shader sh, int num, const char *pos)
+ {
+-    // Simulate vertex attributes using global definitions
+-    *out_scale = sh_var(sh, (struct pl_shader_var) {
+-        .var     = pl_var_vec2("out_scale"),
+-        .data    = &(float[2]){ 1.0 / width, 1.0 / height },
+-        .dynamic = true,
+-    });
+-
+-    GLSLG("#define frag_pos(id) (vec2(id) + vec2(0.5))  \n"
+-          "#define frag_map(id) ("$" * frag_pos(id))    \n"
+-          "#define gl_FragCoord vec4(frag_pos(gl_GlobalInvocationID), 0.0, 1.0) \n",
+-          *out_scale);
+-
+-    for (int n = 0; n < sh->vas.num; n++) {
++    for (int n = 0; n < num; n++) {
+         const struct pl_shader_va *sva = &sh->vas.elem[n];
+ 
+         ident_t points[4];
+@@ -1067,14 +1054,48 @@
+              "(mix(mix("$", "$", frag_map(id).x), "
+              "     mix("$", "$", frag_map(id).x), "
+              "frag_map(id).y)) \n"
+-             "#define "$" ("$"_map(gl_GlobalInvocationID)) \n",
++             "#define "$" ("$"_map(%s)) \n",
+              sh_ident_unpack(sva->attr.name),
+              points[0], points[1], points[2], points[3],
+              sh_ident_unpack(sva->attr.name),
+-             sh_ident_unpack(sva->attr.name));
++             sh_ident_unpack(sva->attr.name), pos);
+     }
+ }
+ 
++static void compute_vertex_attribs(pl_dispatch dp, pl_shader sh,
++                                   int width, int height, ident_t *out_scale)
++{
++    // Simulate vertex attributes using global definitions
++    *out_scale = sh_var(sh, (struct pl_shader_var) {
++        .var     = pl_var_vec2("out_scale"),
++        .data    = &(float[2]){ 1.0 / width, 1.0 / height },
++        .dynamic = true,
++    });
++
++    GLSLG("#define frag_pos(id) (vec2(id) + vec2(0.5))  \n"
++          "#define frag_map(id) ("$" * frag_pos(id))    \n"
++          "#define gl_FragCoord vec4(frag_pos(gl_GlobalInvocationID), 0.0, 1.0) \n",
++          *out_scale);
++
++    interpolate_vertex_attribs(sh, sh->vas.num, "gl_GlobalInvocationID");
++}
++
++// A vertex shader is promised 16 inputs, one of them the position, and GLES 3.0
++// promises 15 varyings
++#define MAX_PASSED_VERTEX_ATTRIBS 15
++
++static void fragment_vertex_attribs(pl_shader sh)
++{
++    int num = sh->vas.num;
++    if (num <= MAX_PASSED_VERTEX_ATTRIBS)
++        return;
++
++    ident_t quad = sh_attr_vec2(sh, "quad", &(pl_rect2df) { .x1 = 1, .y1 = 1 });
++    GLSLG("#define frag_map(id) (id) \n");
++    interpolate_vertex_attribs(sh, num, sh_ident_tostr(quad));
++    PL_ARRAY_REMOVE_RANGE(sh->vas, 0, num);
++}
++
+ static const char *map_blend_mode(enum pl_blend_mode mode)
+ {
+     switch (mode) {
+@@ -1299,6 +1320,7 @@
+             PL_SWAP(vert_rect.x1, vert_rect.y1);
+         }
+ 
++        fragment_vertex_attribs(sh);
+         sh_attr_vec2(sh, "position", &vert_rect);
+         vert_idx = sh->vas.num - 1;
+     }

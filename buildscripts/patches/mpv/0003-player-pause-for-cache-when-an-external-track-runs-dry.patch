@@ -15,7 +15,7 @@ for whichever has the least cached ahead.
 
 --- a/player/playloop.c
 +++ b/player/playloop.c
-@@ -725,7 +725,29 @@
+@@ -726,7 +726,29 @@
      struct demux_reader_state s;
      demux_get_reader_state(mpctx->demuxer, &s);
  
@@ -46,7 +46,7 @@ for whichever has the least cached ahead.
  
      int cache_buffer = 100;
      bool use_pause_on_low_cache = opts->cache_pause && mpctx->play_dir > 0;
-@@ -739,8 +761,8 @@
+@@ -740,8 +762,8 @@
                                       mpctx->audio_status == STATUS_READY);
      }
  
@@ -57,7 +57,7 @@ for whichever has the least cached ahead.
  
      // Enter buffering state only if there actually was an underrun (or if
      // initial caching before playback restart is used).
-@@ -780,7 +802,7 @@
+@@ -781,7 +803,7 @@
  
      if (mpctx->paused_for_cache) {
          cache_buffer =
@@ -66,7 +66,7 @@ for whichever has the least cached ahead.
          mp_set_timeout(mpctx, 0.2);
      }
  
-@@ -801,15 +823,15 @@
+@@ -802,15 +824,15 @@
          if ((mpctx->cache_buffer == 100) != (cache_buffer == 100)) {
              if (cache_buffer < 100) {
                  MP_VERBOSE(mpctx, "Enter buffering (buffer went from %d%% -> %d%%) [%fs].\n",

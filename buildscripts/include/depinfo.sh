@@ -22,7 +22,9 @@ v_fontconfig=2.18.4
 v_curl=8.23.0
 v_libass=0.17.5
 v_libplacebo=7.387.0
-v_mpv=0.42.0
+v_mpv=af46702b0501c33c3affee36bd0b2ea871528b83
+v_mpv_base=0.42.0
+v_mpv_date=20261216
 
 ## Source pins, checked by download-deps.sh
 # release archives by SHA-256, git checkouts by commit
@@ -39,7 +41,7 @@ sha_fontconfig=95013637eff5f81d4871dd16cd098c273264c16d0f9f0b27cc43b81b2794bee3
 sha_libass=2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc
 sha_lua=b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
 sha_curl=e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49
-sha_mpv=bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
+sha_mpv=d303813d625bba33277ed85294d4253a781d9ac993075cb83358b403ba04f62b
 commit_libplacebo=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 
 

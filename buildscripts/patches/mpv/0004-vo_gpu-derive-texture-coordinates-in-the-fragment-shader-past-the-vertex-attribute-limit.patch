@@ -14,7 +14,7 @@ limit keep the vertex attributes.
 
 --- a/video/out/gpu/video.c
 +++ b/video/out/gpu/video.c
-@@ -1299,12 +1299,55 @@ static void dispatch_compute(struct gl_video *p, int w, int h,
+@@ -1302,12 +1302,55 @@
      cleanup_binds(p);
  }
  
@@ -71,7 +71,7 @@ limit keep the vertex attributes.
      size_t vertex_stride = num_vertex_attribs * sizeof(struct vertex_pt);
  
      // Expand the VAO if necessary
-@@ -1335,6 +1378,11 @@ static struct mp_pass_perf render_pass_quad(struct gl_video *p,
+@@ -1338,6 +1381,11 @@
          // vec2 position in idx 0
          vs[0].x = x[n / 2];
          vs[0].y = y[n % 2];
@@ -83,7 +83,7 @@ limit keep the vertex attributes.
          for (int i = 0; i < p->num_pass_imgs; i++) {
              struct image *s = &p->pass_imgs[i];
              if (!s->tex)
-@@ -1358,7 +1406,8 @@ static struct mp_pass_perf render_pass_quad(struct gl_video *p,
+@@ -1361,7 +1409,8 @@
              &p->tmp_vertex[num_vertex_attribs * 1],
              vertex_stride);
  

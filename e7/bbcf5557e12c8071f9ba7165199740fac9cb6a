@@ -1,0 +1,21 @@
+buildscripts/patches/libplacebo/0001-dispatch-derive-vertex-attributes-in-the-fragment-shader-past-the-attribute-limit.patch
+  s_091cfb1345f2ce::t_fae236991eb30d 1-99
+buildscripts/include/download-deps.sh
+  s_091cfb1345f2ce::t_564379d7e8a197 69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7bbcf5557e12c8071f9ba7165199740fac9cb6a",
+  "prompts": {},
+  "sessions": {
+    "s_091cfb1345f2ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e75f4772-7b06-4075-97cd-d3f7ccce5307",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Kiryl Kvit <kiryl.kvit@gmail.com>"
+    }
+  }
+}

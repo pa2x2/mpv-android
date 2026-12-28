@@ -44,6 +44,9 @@ sha_curl=e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49
 sha_mpv=d303813d625bba33277ed85294d4253a781d9ac993075cb83358b403ba04f62b
 commit_libplacebo=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 
+# a build tool that has no releases, fetched by download-sdk.sh
+commit_gas_preprocessor=ca93666a02f978ac0801e2ae26eee5a385137fd3
+
 
 ## Dependency tree
 

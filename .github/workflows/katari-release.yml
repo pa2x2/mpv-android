@@ -1,12 +1,13 @@
 name: katari-release
 
 # Builds the LGPL libmpv AAR and the mpv add-on APKs for Katari and publishes them with their
-# corresponding source. All the work is in buildscripts/katari-release.sh, which also runs locally.
-# - push a tag libmpv-<version> (e.g. libmpv-2026-10-23-1): build and create the release;
+# corresponding source. The work is in buildscripts/katari-release.sh, which builds them, and
+# buildscripts/katari-sign.sh, which signs the APKs; both also run locally.
+# - push a tag libmpv-<version> (e.g. libmpv-2026-10-23-1): build, sign and create the release;
 #   <version> is whatever follows "libmpv-", names the release files and must be YYYY-MM-DD-N.
-#   The add-on APKs are signed with Katari's key, from the same repository secrets as Katari's
-#   release workflow (SIGNING_KEY, KEY_STORE_PASSWORD, ALIAS, KEY_PASSWORD); without all four
-#   the build fails
+#   The add-on APKs are signed with Katari's key, from the secrets SIGNING_KEY,
+#   KEY_STORE_PASSWORD, ALIAS and KEY_PASSWORD of the environment "release", which only opens to
+#   libmpv-* tags. They must never be repository secrets: any workflow on any branch reads those
 # - run it by hand: build only (version "dev", APKs signed with a throwaway debug key), the files
 #   are attached to the run as an artifact
 
@@ -20,51 +21,29 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '21'
           distribution: temurin
-
-      - name: Decode the signing key
-        if: github.ref_type == 'tag'
-        env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          missing=()
-          for s in SIGNING_KEY KEY_STORE_PASSWORD ALIAS KEY_PASSWORD; do
-            [ -n "${!s}" ] || missing+=("$s")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Missing repository secrets: ${missing[*]}. The add-on is only published signed with Katari's key."
-            exit 1
-          fi
-          echo "$SIGNING_KEY" | base64 -d >"$RUNNER_TEMP/katari.keystore"
 
       - name: Install packages
         run: |
           sudo apt-get update
           sudo apt-get install autoconf pkgconf libtool ninja-build python3-pip gperf nasm
-          sudo pip3 install meson
+          sudo pip3 install --require-hashes -r .github/meson-requirements.txt
 
       - name: Build
         env:
           IN_CI: 1
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-          KATARI_KEYSTORE: ${{ github.ref_type == 'tag' && format('{0}/katari.keystore', runner.temp) || '' }}
-          KATARI_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.KEY_STORE_PASSWORD || '' }}
-          KATARI_KEY_ALIAS: ${{ github.ref_type == 'tag' && secrets.ALIAS || '' }}
-          KATARI_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.KEY_PASSWORD || '' }}
         run: |
           if [[ "$REF_TYPE" == tag ]]; then
             buildscripts/katari-release.sh --version "${REF_NAME#libmpv-}" --release
@@ -72,18 +51,63 @@ jobs:
             buildscripts/katari-release.sh
           fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.ref_type == 'tag' && 'libmpv-android-unsigned' || 'libmpv-android' }}
+          path: buildscripts/release/
+
+  # Apart from build, so that nothing the build downloads or runs can read the key.
+  sign:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-android-unsigned
+          path: buildscripts/release/
+
+      - name: Check and sign the add-on
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KATARI_KEYSTORE: ${{ runner.temp }}/katari.keystore
+          KATARI_KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KATARI_KEY_ALIAS: ${{ secrets.ALIAS }}
+          KATARI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          base64 -d <<<"$SIGNING_KEY" >"$KATARI_KEYSTORE"
+          unset SIGNING_KEY
+          buildscripts/katari-sign.sh --version "${REF_NAME#libmpv-}" --release
+          rm "$KATARI_KEYSTORE"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: libmpv-android
           path: buildscripts/release/
 
+  release:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-android
+          path: release/
+
       - name: Create the release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          cd buildscripts/release
+          cd release
           {
             echo "LGPL build of libmpv and FFmpeg for Katari, from \`buildscripts/katari-release.sh\`."
             echo

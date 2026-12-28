@@ -4,7 +4,8 @@
 //
 // buildscripts/katari-release.sh builds it right after the AAR: it unpacks the AAR's jni/ and
 // assets/ into build/aar/, passes the release in -PkatariVersion, -PkatariVersionCode,
-// -PkatariGlue and -PkatariAbis, and signs the unsigned APKs this produces, one per ABI.
+// -PkatariGlue and -PkatariAbis. buildscripts/katari-sign.sh signs the unsigned APKs this
+// produces, one per ABI, and expects exactly the manifest declared here and in AndroidManifest.xml.
 apply plugin: 'com.android.application'
 
 def aar = file('build/aar')

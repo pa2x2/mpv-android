@@ -1,0 +1,45 @@
+avformat/hls: add an option to open segments as MPEG-TS
+
+Some hosts hide MPEG-TS segments on image CDNs by putting a small PNG or WebP
+in front of each one. Probing the first segment then finds an image, and the
+stream doesn't open. The MPEG-TS demuxer skips such bytes itself, looking for
+the next sync byte, so it only has to be chosen.
+
+Add force_mpegts, which skips the probe. The name is an interface: Aniyomi's
+FFmpeg has the option under it, and its extensions ask for it by that name
+(demuxer-lavf-o=force_mpegts=1). Unlike Aniyomi's, it leaves subtitle playlists
+to the probe, as their segments are WebVTT.
+
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -276,6 +276,7 @@
+     char *allowed_extensions;
+     char *allowed_segment_extensions;
+     int extension_picky;
++    int force_mpegts;
+     int max_reload;
+     int http_persistent;
+     int http_multiple;
+@@ -2690,7 +2691,12 @@
+             pls->ctx->max_analyze_duration = s->max_analyze_duration > 0 ? s->max_analyze_duration : 4 * AV_TIME_BASE;
+             pls->ctx->interrupt_callback = s->interrupt_callback;
+             url = av_strdup(pls->segments[0]->url);
+-            ret = av_probe_input_buffer(&pls->pb.pub, &in_fmt, url, NULL, 0, 0);
++            if (c->force_mpegts && !pls->is_subtitle) {
++                in_fmt = av_find_input_format("mpegts");
++                ret = 0;
++            } else {
++                ret = av_probe_input_buffer(&pls->pb.pub, &in_fmt, url, NULL, 0, 0);
++            }
+ 
+             for (int n = 0; n < pls->n_segments; n++)
+                 if (ret >= 0)
+@@ -3338,6 +3344,8 @@
+         INT_MIN, INT_MAX, FLAGS},
+     {"extension_picky", "Be picky with all extensions matching",
+         OFFSET(extension_picky), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, FLAGS},
++    {"force_mpegts", "Open segments as MPEG-TS without probing them",
++        OFFSET(force_mpegts), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS},
+     {"max_reload", "Maximum number of times a insufficient list is attempted to be reloaded",
+         OFFSET(max_reload), AV_OPT_TYPE_INT, {.i64 = 100}, 0, INT_MAX, FLAGS},
+     {"m3u8_hold_counters", "The maximum number of times to load m3u8 when it refreshes without new segments",
